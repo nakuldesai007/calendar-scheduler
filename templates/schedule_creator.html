@@ -1497,10 +1497,33 @@
             }
         }
 
+        // Check authentication status on page load
+        async function checkAuthStatus() {
+            log('🔎 Checking Google Calendar authentication status...', 'info');
+            try {
+                const response = await fetch('/api/auth/status');
+                const data = await response.json();
+
+                if (data.authenticated) {
+                    updateStatus('googleStatus', 'success', 'Connected to Google Calendar');
+                    log('✅ Google Calendar is connected.', 'success');
+                } else {
+                    updateStatus('googleStatus', 'warning', 'Not connected to Google Calendar');
+                    log('⚠️ Google Calendar is not connected.', 'warning');
+                }
+            } catch (error) {
+                updateStatus('googleStatus', 'error', 'Error checking auth status');
+                log(`❌ Error checking auth status: ${error.message}`, 'error');
+            }
+        }
+
         // Initialize
-        renderCalendar();
-        log('🚀 AI Schedule Creator with NLP initialized', 'success');
-        log('💡 Ready to process natural language input', 'info');
+        document.addEventListener('DOMContentLoaded', () => {
+            renderCalendar();
+            checkAuthStatus(); // Check auth status when the page loads
+            log('🚀 AI Schedule Creator with NLP initialized', 'success');
+            log('💡 Ready to process natural language input', 'info');
+        });
     </script>
 
     <style>
