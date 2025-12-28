@@ -26,68 +26,73 @@ class ScheduleCreator:
         
     def authenticate_google_calendar(self):
         """Authenticate and return Google Calendar service"""
+        print("🔐 Starting Google Calendar authentication...")
         creds = None
         
-        # Try to load credentials from environment variable (Railway)
+        # Try to load credentials from environment variable
         creds_json_env = os.environ.get('GOOGLE_CREDENTIALS')
         token_env = os.environ.get('GOOGLE_TOKEN')
         
         if creds_json_env and token_env:
+            print("🔍 Found credentials in environment variables. Attempting to load...")
             try:
                 import base64
                 import json
                 import io
-                print("Loading credentials from environment variables...")
-                print(f"Credentials length: {len(creds_json_env)}")
-                print(f"Token length: {len(token_env)}")
                 
-                # Remove quotes if present
-                if creds_json_env.startswith('"') and creds_json_env.endswith('"'):
-                    creds_json_env = creds_json_env[1:-1]
-                if token_env.startswith('"') and token_env.endswith('"'):
-                    token_env = token_env[1:-1]
+                # Decode and load credentials
+                creds_json_str = base64.b64decode(creds_json_env).decode('utf-8')
+                creds_info = json.loads(creds_json_str)
                 
-                # Decode base64 token
-                token_data = base64.b64decode(token_env)
-                token_file = io.BytesIO(token_data)
-                creds = pickle.load(token_file)
-                print("✅ Successfully loaded token from environment")
-                print(f"Token valid: {creds.valid if creds else None}")
+                # Decode and load token
+                token_json_str = base64.b64decode(token_env).decode('utf-8')
+                token_info = json.loads(token_json_str)
+
+                creds = Credentials.from_authorized_user_info(token_info, SCOPES)
+                print("✅ Successfully loaded credentials from environment variables.")
+
             except Exception as e:
                 print(f"❌ Error loading credentials from environment: {e}")
                 import traceback
                 traceback.print_exc()
-                return None
         
-        # Check for existing token file
+        # Fallback to token.pickle file if environment variables fail or are not present
         if not creds and os.path.exists('token.pickle'):
+            print("📂 `token.pickle` found. Attempting to load credentials from file...")
             try:
-                print("Loading token from file...")
                 with open('token.pickle', 'rb') as token:
                     creds = pickle.load(token)
-                print("✅ Successfully loaded token from file")
+                print("✅ Successfully loaded token from `token.pickle`.")
             except Exception as e:
-                print(f"❌ Error loading token file: {e}")
-                return None
-        
+                print(f"❌ Error loading `token.pickle`: {e}")
+
         # If there are no (valid) credentials available, let the user log in.
         if not creds or not creds.valid:
             if creds and creds.expired and creds.refresh_token:
+                print("🔄 Credentials expired. Attempting to refresh token...")
                 try:
-                    print("🔄 Refreshing expired credentials...")
                     creds.refresh(Request())
+                    print("✅ Token refreshed successfully.")
+                    # Save the refreshed credentials for next time
+                    with open('token.pickle', 'wb') as token:
+                        pickle.dump(creds, token)
+                    print("💾 Refreshed token saved to `token.pickle`.")
                 except Exception as e:
-                    print(f"Error refreshing credentials: {e}")
+                    print(f"❌ Error refreshing credentials: {e}")
+                    print("🚫 Authentication failed.")
                     return None
             else:
-                print("No valid credentials found")
+                print("🚫 No valid credentials found. Authentication failed.")
                 return None
         
         try:
+            print("🛠️ Building Google Calendar service...")
             self.service = build('calendar', 'v3', credentials=creds)
+            print("✅ Google Calendar service built successfully.")
             return self.service
         except Exception as e:
-            print(f"Error building calendar service: {e}")
+            print(f"❌ Error building calendar service: {e}")
+            print("🚫 Authentication failed.")
             return None
     
     def create_optimized_schedule(self, schedule_config):
@@ -476,6 +481,15 @@ def get_calendar_events():
         
     except Exception as e:
         return jsonify({'success': False, 'message': str(e)})
+
+@app.route('/api/auth/status')
+def auth_status():
+    """Check Google Calendar authentication status"""
+    service = schedule_creator.authenticate_google_calendar()
+    if service:
+        return jsonify({'authenticated': True})
+    else:
+        return jsonify({'authenticated': False})
 
 @app.route('/api/auth/google')
 def auth_google():
